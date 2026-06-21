@@ -38,6 +38,16 @@ const bluebubblesGroupConfigSchema = z.object({
   systemPrompt: z.string().optional(),
 });
 
+const bluebubblesCilTestIngressSchema = z
+  .object({
+    /** When enabled, only the configured bracketed CIL test commands are accepted. */
+    enabled: z.boolean().optional(),
+    /** Allowed command prefixes for monitored secondary-ingress testing. */
+    commands: z.array(z.string().min(1)).optional(),
+  })
+  .strict()
+  .optional();
+
 const bluebubblesNetworkSchema = z
   .object({
     /** Dangerous opt-in for same-host or trusted private/internal BlueBubbles deployments. */
@@ -92,6 +102,7 @@ const bluebubblesAccountSchema = z
     sendReadReceipts: z.boolean().optional(),
     network: bluebubblesNetworkSchema,
     catchup: bluebubblesCatchupSchema,
+    cilTestIngress: bluebubblesCilTestIngressSchema,
     blockStreaming: z.boolean().optional(),
     /**
      * When an inbound reply lands without `replyToBody`/`replyToSender` and the

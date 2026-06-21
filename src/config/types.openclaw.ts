@@ -1,3 +1,4 @@
+import type { CilConfig } from "../cil/cil-message-ingress-runtime.js";
 import type {
   SilentReplyPolicyShape,
   SilentReplyRewriteShape,
@@ -111,6 +112,7 @@ export type OpenClawConfig = {
   secrets?: SecretsConfig;
   skills?: SkillsConfig;
   plugins?: PluginsConfig;
+  cil?: CilConfig;
   surfaces?: Record<string, SurfaceConfigEntry>;
   models?: ModelsConfig;
   nodeHost?: NodeHostConfig;

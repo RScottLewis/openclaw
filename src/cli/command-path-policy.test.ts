@@ -93,6 +93,10 @@ describe("command-path-policy", () => {
       pluginRegistry: { scope: "all" },
       networkProxy: expect.any(Function),
     });
+    expectResolvedPolicy(["run"], {
+      loadPlugins: "never",
+      networkProxy: "bypass",
+    });
 
     for (const commandPath of [
       ["agents"],

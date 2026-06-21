@@ -20,7 +20,92 @@ import { createDefaultDeps } from "../deps.js";
 import { formatHelpExamples } from "../help-format.js";
 import { collectOption } from "./helpers.js";
 
+function parseRunTimeoutMs(value: unknown): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("--timeout must be a positive number of seconds.");
+  }
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error("--timeout must be a positive number of seconds.");
+  }
+  return Math.ceil(seconds * 1000);
+}
+
+function resolveRunModelOverride(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (!trimmed.includes("/") && /^gpt-5(?:[.-]|$)/iu.test(trimmed)) {
+    return `openai/${trimmed}`;
+  }
+  return trimmed;
+}
+
+async function withRunTimeout<T>(promise: Promise<T>, timeoutMs: number | undefined): Promise<T> {
+  if (timeoutMs === undefined) {
+    return await promise;
+  }
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Model probe timed out after ${Math.ceil(timeoutMs / 1000)}s.`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export function registerAgentCommands(program: Command, args: { agentChannelOptions: string }) {
+  program
+    .command("run")
+    .description("Run a one-shot local model probe")
+    .option("--model <id>", "Model override for this run (provider/model or model id)")
+    .option("-m, --message <text>", "Prompt to send to the model")
+    .option("--agent <id>", "Agent id (defaults to main)")
+    .option("--timeout <seconds>", "Override agent command timeout")
+    .option("--json", "Output result as JSON", false)
+    .addHelpText(
+      "after",
+      () => `\n${theme.muted("Docs:")} ${formatDocsLink("/cli/run", "docs.openclaw.ai/cli/run")}\n`,
+    )
+    .action(async (opts) => {
+      await runCommandWithRuntime(defaultRuntime, async () => {
+        const timeoutMs = parseRunTimeoutMs(opts.timeout);
+        const prompt =
+          typeof opts.message === "string" && opts.message.trim()
+            ? opts.message
+            : "Reply with exactly OPENCLAW-MODEL-OK";
+        const model = resolveRunModelOverride(opts.model);
+        defaultRuntime.log(`Running model probe with ${model ?? "configured default model"}...`);
+        const { runModelRunCapabilityCommand } = await import("../capability-cli.js");
+        await withRunTimeout(
+          runModelRunCapabilityCommand({
+            prompt,
+            agentId: typeof opts.agent === "string" ? opts.agent : undefined,
+            model,
+            json: Boolean(opts.json),
+            transport: "local",
+            runtime: defaultRuntime,
+          }),
+          timeoutMs,
+        );
+      });
+    });
+
   program
     .command("agent")
     .description("Run an agent turn via the Gateway (use --local for embedded)")

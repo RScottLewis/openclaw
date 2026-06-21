@@ -36,6 +36,46 @@ const BrowserSnapshotDefaultsSchema = z
   .strict()
   .optional();
 
+const CilSchema = z
+  .object({
+    messageIngressMonitor: z
+      .object({
+        enabled: z.boolean().optional(),
+        mode: z.literal("test-only").optional(),
+        imessage: z
+          .object({
+            enabled: z.boolean().optional(),
+            dbPath: z.string().optional(),
+          })
+          .strict()
+          .optional(),
+        bluebubbles: z
+          .object({
+            enabled: z.boolean().optional(),
+          })
+          .strict()
+          .optional(),
+        pollIntervalMs: z.number().int().min(1000).optional(),
+        lookbackMs: z.number().int().min(1000).optional(),
+        allowedSenders: z.array(z.string().min(1)).optional(),
+        allowedCommands: z
+          .array(z.enum(["[CIL-PING]", "[CIL-INCIDENT]", "[CIL-RESET]", "[CIL-RECOVERED]"]))
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    nats: z
+      .object({
+        url: z.string().min(1).optional(),
+        stream: z.string().min(1).optional(),
+        durableName: z.string().min(1).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .optional();
+
 const NodeHostSchema = z
   .object({
     browserProxy: z
@@ -1040,6 +1080,7 @@ export const OpenClawSchema = z
       })
       .strict()
       .optional(),
+    cil: CilSchema,
     plugins: z
       .object({
         enabled: z.boolean().optional(),

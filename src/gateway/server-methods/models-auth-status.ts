@@ -12,11 +12,19 @@ import {
   externalCliDiscoveryForConfigStatus,
 } from "../../agents/auth-profiles.js";
 import { normalizeProviderId } from "../../agents/provider-id.js";
+import { buildUsageOperatorNotification } from "../../cil/usage-aware-routing.js";
 import type { OpenClawConfig } from "../../config/config.js";
+import { resolveMainSessionKey } from "../../config/sessions/main-session.js";
 import { isSecretRef } from "../../config/types.secrets.js";
+import {
+  createControlPlaneCooldownNoticeFromReadyAt,
+  scheduleRateLimitRecoveryNotice,
+} from "../../cron/rate-limit-recovery-notice.js";
+import type { CronServiceContract } from "../../cron/service-contract.js";
 import { loadProviderUsageSummary } from "../../infra/provider-usage.load.js";
 import { PROVIDER_LABELS, resolveUsageProviderId } from "../../infra/provider-usage.shared.js";
 import type { UsageProviderId, UsageWindow } from "../../infra/provider-usage.types.js";
+import { enqueueSystemEvent } from "../../infra/system-events.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { ErrorCodes, errorShape } from "../protocol/index.js";
 import { formatForLog } from "../ws-log.js";
@@ -301,6 +309,11 @@ export const modelsAuthStatusHandlers: GatewayRequestHandlers = {
         cfg,
         providers: configured.providers.length > 0 ? configured.providers : undefined,
       });
+      await scheduleAuthProfileCooldownRecoveryNotices({
+        cron: context.cron,
+        store,
+        now,
+      });
 
       // Usage queries only for refreshable credentials.
       const usageProviderIds = [
@@ -322,6 +335,18 @@ export const modelsAuthStatusHandlers: GatewayRequestHandlers = {
           });
           for (const snap of usage.providers) {
             usageByProvider.set(snap.provider, { windows: snap.windows, plan: snap.plan });
+            const notification = buildUsageOperatorNotification({ provider: snap, now });
+            if (notification) {
+              const sessionKey = resolveMainSessionKey(cfg);
+              const queued = enqueueSystemEvent(notification.text, {
+                sessionKey,
+                contextKey: notification.contextKey,
+                trusted: false,
+              });
+              log.info(
+                `usage notification ${queued ? "created" : "deduped"} session=${sessionKey} provider=${snap.provider} level=${notification.level}`,
+              );
+            }
           }
         } catch (err) {
           // Usage data is auxiliary — failing here must not block auth status,
@@ -344,3 +369,35 @@ export const modelsAuthStatusHandlers: GatewayRequestHandlers = {
     }
   },
 };
+
+async function scheduleAuthProfileCooldownRecoveryNotices(params: {
+  cron: Pick<CronServiceContract, "add" | "list">;
+  store: ReturnType<typeof ensureAuthProfileStore>;
+  now: number;
+}) {
+  const usageStats = params.store.usageStats ?? {};
+  for (const [profileId, stats] of Object.entries(usageStats)) {
+    if (
+      stats?.cooldownReason !== "rate_limit" ||
+      typeof stats.cooldownUntil !== "number" ||
+      !Number.isFinite(stats.cooldownUntil) ||
+      stats.cooldownUntil <= params.now
+    ) {
+      continue;
+    }
+    const notice = createControlPlaneCooldownNoticeFromReadyAt({
+      readyAtMs: stats.cooldownUntil,
+      nowMs: params.now,
+    });
+    const result = await scheduleRateLimitRecoveryNotice({
+      cron: params.cron,
+      notice,
+      correlationId: `auth-profile-rate-limit:${profileId}:${stats.cooldownUntil}`,
+    });
+    if (result.status === "created") {
+      log.info(
+        `rate-limit recovery notice scheduled profile=${profileId} readyAt=${result.notice.readyAt}`,
+      );
+    }
+  }
+}

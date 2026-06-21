@@ -120,6 +120,11 @@ import {
 import { resolveSharedGatewaySessionGeneration } from "../ws-shared-generation.js";
 import type { GatewayWsClient } from "../ws-types.js";
 import { resolveConnectAuthDecision, resolveConnectAuthState } from "./auth-context.js";
+import {
+  AuthLogRateLimiter,
+  createAuthLogRateLimitKey,
+  shouldRateLimitTokenMismatch,
+} from "./auth-log-rate-limit.js";
 import { formatGatewayAuthFailureMessage } from "./auth-messages.js";
 import {
   evaluateMissingDeviceIdentity,
@@ -139,6 +144,7 @@ import {
 import { isUnauthorizedRoleError, UnauthorizedFloodGuard } from "./unauthorized-flood-guard.js";
 
 type SubsystemLogger = ReturnType<typeof createSubsystemLogger>;
+const authMismatchLogLimiter = new AuthLogRateLimiter();
 
 const DEVICE_SIGNATURE_SKEW_MS = 2 * 60 * 1000;
 
@@ -604,9 +610,28 @@ export function attachGatewayWsMessageHandler(params: {
             scopeCount: scopes.length,
             hasDeviceIdentity: Boolean(device),
           });
-          logWsControl.warn(
-            `unauthorized conn=${connId} peer=${formatForLog(peerLabel)} remote=${remoteAddr ?? "?"} client=${formatForLog(clientLabel)} ${connectParams.client.mode} v${formatForLog(connectParams.client.version)} role=${role} scopes=${scopes.length} auth=${authProvided} device=${device ? "yes" : "no"} platform=${formatForLog(connectParams.client.platform)} instance=${formatForLog(connectParams.client.instanceId ?? "n/a")} host=${formatForLog(requestHost ?? "n/a")} origin=${formatForLog(requestOrigin ?? "n/a")} ua=${formatForLog(requestUserAgent ?? "n/a")} reason=${failedAuth.reason ?? "unknown"}`,
-          );
+          const authLogMessage = `unauthorized conn=${connId} peer=${formatForLog(peerLabel)} remote=${remoteAddr ?? "?"} client=${formatForLog(clientLabel)} ${connectParams.client.mode} v${formatForLog(connectParams.client.version)} role=${role} scopes=${scopes.length} auth=${authProvided} device=${device ? "yes" : "no"} platform=${formatForLog(connectParams.client.platform)} instance=${formatForLog(connectParams.client.instanceId ?? "n/a")} host=${formatForLog(requestHost ?? "n/a")} origin=${formatForLog(requestOrigin ?? "n/a")} ua=${formatForLog(requestUserAgent ?? "n/a")} reason=${failedAuth.reason ?? "unknown"}`;
+          if (shouldRateLimitTokenMismatch(failedAuth.reason)) {
+            const decision = authMismatchLogLimiter.register(
+              createAuthLogRateLimitKey({
+                reason: failedAuth.reason,
+                remoteAddr,
+                clientLabel,
+                origin: requestOrigin,
+                host: requestHost,
+                userAgent: requestUserAgent,
+              }),
+            );
+            if (decision.shouldWarn) {
+              logWsControl.warn(
+                `${authLogMessage}${decision.suppressed > 0 ? ` suppressed=${decision.suppressed}` : ""}`,
+              );
+            } else {
+              logWsControl.debug(authLogMessage);
+            }
+          } else {
+            logWsControl.warn(authLogMessage);
+          }
           const authMessage = formatGatewayAuthFailureMessage({
             authMode: resolvedAuth.mode,
             authProvided,

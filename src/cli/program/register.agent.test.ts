@@ -4,6 +4,7 @@ import { registerAgentCommands } from "./register.agent.js";
 
 const mocks = vi.hoisted(() => ({
   agentCliCommandMock: vi.fn(),
+  runModelRunCapabilityCommandMock: vi.fn(),
   agentsAddCommandMock: vi.fn(),
   agentsBindingsCommandMock: vi.fn(),
   agentsBindCommandMock: vi.fn(),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const agentCliCommandMock = mocks.agentCliCommandMock;
+const runModelRunCapabilityCommandMock = mocks.runModelRunCapabilityCommandMock;
 const agentsAddCommandMock = mocks.agentsAddCommandMock;
 const agentsBindingsCommandMock = mocks.agentsBindingsCommandMock;
 const agentsBindCommandMock = mocks.agentsBindCommandMock;
@@ -34,6 +36,10 @@ const runtime = mocks.runtime;
 
 vi.mock("../../commands/agent-via-gateway.js", () => ({
   agentCliCommand: mocks.agentCliCommandMock,
+}));
+
+vi.mock("../capability-cli.js", () => ({
+  runModelRunCapabilityCommand: mocks.runModelRunCapabilityCommandMock,
 }));
 
 vi.mock("../../commands/agents.js", () => ({
@@ -69,6 +75,7 @@ describe("registerAgentCommands", () => {
     vi.clearAllMocks();
     runtime.exit.mockImplementation(() => {});
     agentCliCommandMock.mockResolvedValue(undefined);
+    runModelRunCapabilityCommandMock.mockResolvedValue(undefined);
     agentsAddCommandMock.mockResolvedValue(undefined);
     agentsBindingsCommandMock.mockResolvedValue(undefined);
     agentsBindCommandMock.mockResolvedValue(undefined);
@@ -120,6 +127,44 @@ describe("registerAgentCommands", () => {
       }),
       runtime,
       { deps: true },
+    );
+  });
+
+  it("runs model probes through the lean local capability runtime", async () => {
+    await runCli(["run", "--model", "gpt-5.5", "--json"]);
+
+    expect(runtime.log).toHaveBeenCalledWith("Running model probe with openai/gpt-5.5...");
+    expect(runModelRunCapabilityCommandMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt: "Reply with exactly OPENCLAW-MODEL-OK",
+        model: "openai/gpt-5.5",
+        json: true,
+        transport: "local",
+        runtime,
+      }),
+    );
+  });
+
+  it("forwards custom run prompts and options", async () => {
+    await runCli([
+      "run",
+      "--model",
+      "openai/gpt-5.5",
+      "--message",
+      "Say hi",
+      "--agent",
+      "ops",
+      "--timeout",
+      "60",
+    ]);
+
+    expect(runModelRunCapabilityCommandMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt: "Say hi",
+        agentId: "ops",
+        model: "openai/gpt-5.5",
+        transport: "local",
+      }),
     );
   });
 

@@ -24,6 +24,11 @@ const subCliCommandCatalog = defineCommandDescriptorCatalog([
     hasSubcommands: true,
   },
   {
+    name: "model",
+    description: "Set/list the default model (safe codex subset)",
+    hasSubcommands: true,
+  },
+  {
     name: "infer",
     description: "Run provider-backed inference commands",
     hasSubcommands: true,

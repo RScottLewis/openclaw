@@ -622,14 +622,15 @@ async function readModelRunImageFiles(files: string[] | undefined): Promise<Mode
   );
 }
 
-async function runModelRun(params: {
+export async function runModelRun(params: {
   prompt: string;
   files?: string[];
   model?: string;
+  agentId?: string;
   transport: CapabilityTransport;
 }) {
   const cfg = getRuntimeConfig();
-  const agentId = resolveDefaultAgentId(cfg);
+  const agentId = params.agentId ?? resolveDefaultAgentId(cfg);
   const imageFiles = await readModelRunImageFiles(params.files);
   const messageContent =
     imageFiles.length > 0
@@ -760,6 +761,27 @@ async function runModelRun(params: {
         }
       : {}),
   } satisfies CapabilityEnvelope;
+}
+
+export async function runModelRunCapabilityCommand(params: {
+  prompt: string;
+  files?: string[];
+  model?: string;
+  agentId?: string;
+  transport?: CapabilityTransport;
+  json?: boolean;
+  runtime?: RuntimeEnv;
+}) {
+  const runtime = params.runtime ?? defaultRuntime;
+  const prompt = requireModelRunPrompt(params.prompt);
+  const result = await runModelRun({
+    prompt,
+    files: params.files,
+    model: params.model,
+    agentId: params.agentId,
+    transport: params.transport ?? "local",
+  });
+  emitJsonOrText(runtime, Boolean(params.json), result, formatEnvelopeForText);
 }
 
 async function buildModelProviders() {
@@ -1582,20 +1604,20 @@ export function registerCapabilityCli(program: Command) {
     .option("--json", "Output JSON", false)
     .action(async (opts) => {
       await runCommandWithRuntime(defaultRuntime, async () => {
-        const prompt = requireModelRunPrompt(opts.prompt);
         const transport = resolveTransport({
           local: Boolean(opts.local),
           gateway: Boolean(opts.gateway),
           supported: ["local", "gateway"],
           defaultTransport: "local",
         });
-        const result = await runModelRun({
-          prompt,
+        await runModelRunCapabilityCommand({
+          prompt: opts.prompt,
           files: opts.file as string[] | undefined,
           model: opts.model as string | undefined,
           transport,
+          json: Boolean(opts.json),
+          runtime: defaultRuntime,
         });
-        emitJsonOrText(defaultRuntime, Boolean(opts.json), result, formatEnvelopeForText);
       });
     });
 

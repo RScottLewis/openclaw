@@ -84,6 +84,34 @@ function getButtonByText(container: Element, text: string) {
 }
 
 describe("cron view", () => {
+  it("surfaces one-shot recovery notices with a cancel action", () => {
+    const container = document.createElement("div");
+    const onRemove = vi.fn();
+    const recoveryJob = createJob("recovery-1");
+    recoveryJob.name = "oc.recovery.notify.once";
+    recoveryJob.description =
+      'Scheduled Recovery Notice: {"type":"CONTROL_PLANE_COOLDOWN","correlationId":"demo","readyAt":"2026-06-20T14:50:00.000Z","cooldownMinutes":110,"notifySession":"agent:main:main","notifyPhone":"+16315228615","deleteAfterRun":true,"visibleInDashboard":true}';
+    recoveryJob.schedule = { kind: "at", at: "2026-06-20T14:50:00.000Z" };
+    recoveryJob.deleteAfterRun = true;
+    recoveryJob.state = { nextRunAtMs: Date.parse("2026-06-20T14:50:00.000Z") };
+    render(
+      renderCron(
+        createProps({
+          jobs: [recoveryJob],
+          jobsTotal: 1,
+          onRemove,
+        }),
+      ),
+      container,
+    );
+
+    expect(container.textContent).toContain("Scheduled Recovery Notices");
+    expect(container.textContent).toContain("Rate limit cooldown");
+    expect(container.textContent).toContain("agent:main:main, +16315228615");
+    getButtonByText(container, "Cancel")?.click();
+    expect(onRemove).toHaveBeenCalledWith(recoveryJob);
+  });
+
   it("shows all-job history mode and wires run/job filters", () => {
     const container = document.createElement("div");
     const onRunsFiltersChange = vi.fn();

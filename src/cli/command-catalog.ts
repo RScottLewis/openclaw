@@ -62,6 +62,7 @@ export const cliCommandCatalog: readonly CliCommandCatalogEntry[] = [
       networkProxy: ({ argv }) => (hasFlag(argv, "--local") ? "default" : "bypass"),
     },
   },
+  { commandPath: ["run"], policy: { loadPlugins: "never", networkProxy: "bypass" } },
   { commandPath: ["message"], policy: { loadPlugins: "never" } },
   {
     commandPath: ["channels"],

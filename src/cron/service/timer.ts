@@ -14,6 +14,10 @@ import {
 } from "../../tasks/detached-task-runtime.js";
 import { clearCronJobActive, markCronJobActive } from "../active-jobs.js";
 import { resolveCronDeliveryPlan } from "../delivery-plan.js";
+import {
+  RATE_LIMIT_RECOVERY_READY_TEXT,
+  isRateLimitRecoveryJob,
+} from "../rate-limit-recovery-notice.js";
 import { createCronExecutionId } from "../run-id.js";
 import { sweepCronRunSessions } from "../session-reaper.js";
 import type {
@@ -699,6 +703,21 @@ export function applyJobResult(
   return shouldDelete;
 }
 
+function logRecoveryNotice(state: CronServiceState, job: CronJob, message: string, extra = {}) {
+  if (!isRateLimitRecoveryJob(job)) {
+    return;
+  }
+  state.deps.log.info(
+    {
+      jobId: job.id,
+      jobName: job.name,
+      targetSessionKey: job.sessionKey,
+      ...extra,
+    },
+    message,
+  );
+}
+
 function applyOutcomeToStoredJob(state: CronServiceState, result: TimedCronRunOutcome): void {
   clearCronJobActive(result.jobId);
   tryFinishCronTaskRun(state, result);
@@ -743,6 +762,9 @@ function applyOutcomeToStoredJob(state: CronServiceState, result: TimedCronRunOu
 
   if (shouldDelete) {
     store.jobs = jobs.filter((entry) => entry.id !== job.id);
+    logRecoveryNotice(state, job, "cron: recovery notice deleteAfterRun completed", {
+      deleteAfterRun: true,
+    });
     emit(state, { jobId: job.id, action: "removed", job });
   }
 }
@@ -875,8 +897,15 @@ export async function onTimer(state: CronServiceState) {
       const { id, job } = params;
       const startedAt = state.deps.nowMs();
       job.state.runningAtMs = startedAt;
+      logRecoveryNotice(state, job, "cron: recovery notice due", {
+        runAtMs: startedAt,
+        nextRunAtMs: job.state.nextRunAtMs,
+      });
       markCronJobActive(job.id);
       emit(state, { jobId: job.id, action: "started", job, runAtMs: startedAt });
+      logRecoveryNotice(state, job, "cron: recovery notice fired", {
+        runAtMs: startedAt,
+      });
       const jobTimeoutMs = resolveCronJobTimeoutMs(job);
       const taskRunId = tryCreateCronTaskRun({ state, job, startedAt });
 
@@ -1371,6 +1400,11 @@ async function executeMainSessionCronJob(
     agentId: job.agentId,
     sessionKey: targetMainSessionKey,
     contextKey: `cron:${job.id}`,
+  });
+  logRecoveryNotice(state, job, "cron: recovery notice systemEvent queued", {
+    systemEventText:
+      text === RATE_LIMIT_RECOVERY_READY_TEXT ? RATE_LIMIT_RECOVERY_READY_TEXT : "[system-event]",
+    targetSessionKey: targetMainSessionKey,
   });
   if (job.wakeMode === "now" && state.deps.runHeartbeatOnce) {
     const reason = `cron:${job.id}`;

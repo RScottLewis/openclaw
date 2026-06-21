@@ -1019,6 +1019,17 @@ export const en: TranslationMap = {
       loading: "Loading...",
       loadMore: "Load more jobs",
     },
+    recovery: {
+      title: "Scheduled Recovery Notices",
+      subtitle: "One-shot cooldown reminders that notify the operator when OC is ready.",
+      count: "{count} active",
+      reason: "Rate limit cooldown",
+      readyAt: "Ready at {readyAt}",
+      target: "Notify",
+      scheduled: "Scheduled",
+      once: "One-shot",
+      cancel: "Cancel",
+    },
     runs: {
       title: "Run history",
       subtitleAll: "Latest runs across all jobs.",

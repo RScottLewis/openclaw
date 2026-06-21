@@ -6,7 +6,7 @@ import type {
   CommandScope,
   CommandTier,
 } from "./commands-registry.types.js";
-import { listThinkingLevels } from "./thinking.js";
+import { BASE_THINKING_LEVELS } from "./thinking.shared.js";
 
 type DefineChatCommandInput = {
   key: string;
@@ -727,7 +727,7 @@ export function buildBuiltinChatCommands(): ChatCommandDefinition[] {
           name: "level",
           description: "Thinking level",
           type: "string",
-          choices: ({ provider, model, catalog }) => listThinkingLevels(provider, model, catalog),
+          choices: BASE_THINKING_LEVELS,
         },
       ],
       argsMenu: "auto",

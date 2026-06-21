@@ -3,6 +3,7 @@ import type { ResolvedBlueBubblesAccount } from "./accounts.js";
 import { fetchBlueBubblesHistory } from "./history.js";
 import { createBlueBubblesDebounceRegistry } from "./monitor-debounce.js";
 import type { NormalizedWebhookMessage } from "./monitor-normalize.js";
+import { isBlueBubblesCilTestIngressAllowed } from "./monitor-processing.js";
 import { resetBlueBubblesSelfChatCache } from "./monitor-self-chat-cache.js";
 import { resolveBlueBubblesMessageId } from "./monitor.js";
 import {
@@ -2762,5 +2763,29 @@ describe("BlueBubbles webhook monitor", () => {
 
       expect(mockDispatchReplyWithBufferedBlockDispatcher).toHaveBeenCalled();
     });
+  });
+});
+
+describe("BlueBubbles CIL test ingress gate", () => {
+  it("allows only configured CIL test command prefixes when enabled", () => {
+    const config = {
+      cilTestIngress: {
+        enabled: true,
+        commands: ["[CIL-PING]", "[CIL-INCIDENT]", "[CIL-RESET]", "[CIL-RECOVERED]"],
+      },
+    };
+
+    expect(isBlueBubblesCilTestIngressAllowed("[CIL-PING]", config)).toBe(true);
+    expect(isBlueBubblesCilTestIngressAllowed("[CIL-INCIDENT] demo-001", config)).toBe(true);
+    expect(isBlueBubblesCilTestIngressAllowed("[cil-reset]\nworker=codex", config)).toBe(true);
+    expect(isBlueBubblesCilTestIngressAllowed("hello OC", config)).toBe(false);
+    expect(isBlueBubblesCilTestIngressAllowed("", config)).toBe(false);
+  });
+
+  it("does not gate normal BlueBubbles traffic unless CIL test ingress is enabled", () => {
+    expect(isBlueBubblesCilTestIngressAllowed("hello OC", {})).toBe(true);
+    expect(
+      isBlueBubblesCilTestIngressAllowed("hello OC", { cilTestIngress: { enabled: false } }),
+    ).toBe(true);
   });
 });

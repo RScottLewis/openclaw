@@ -33,6 +33,13 @@ type BlueBubblesNetworkConfig = {
   dangerouslyAllowPrivateNetwork?: boolean;
 };
 
+type BlueBubblesCilTestIngressConfig = {
+  /** If true, accept only configured bracketed CIL test command prefixes. */
+  enabled?: boolean;
+  /** Allowed command prefixes, e.g. [CIL-PING]. */
+  commands?: string[];
+};
+
 export type BlueBubblesAccountConfig = {
   /** Optional display name for this account (used in CLI/UI lists). */
   name?: string;
@@ -106,6 +113,8 @@ export type BlueBubblesAccountConfig = {
   groups?: Record<string, BlueBubblesGroupConfig>;
   /** Per-action tool gating (default: true for all). */
   actions?: BlueBubblesActionConfig;
+  /** Restrict this BlueBubbles account to monitored CIL test commands only. */
+  cilTestIngress?: BlueBubblesCilTestIngressConfig;
   /** Channel health monitor overrides for this channel/account. */
   healthMonitor?: {
     enabled?: boolean;

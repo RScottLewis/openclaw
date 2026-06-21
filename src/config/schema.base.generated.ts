@@ -23914,6 +23914,88 @@ export const GENERATED_BASE_CONFIG_SCHEMA: BaseConfigSchemaResponse = {
         },
         additionalProperties: false,
       },
+      cil: {
+        type: "object",
+        properties: {
+          messageIngressMonitor: {
+            type: "object",
+            properties: {
+              enabled: {
+                type: "boolean",
+              },
+              mode: {
+                type: "string",
+                const: "test-only",
+              },
+              imessage: {
+                type: "object",
+                properties: {
+                  enabled: {
+                    type: "boolean",
+                  },
+                  dbPath: {
+                    type: "string",
+                  },
+                },
+                additionalProperties: false,
+              },
+              bluebubbles: {
+                type: "object",
+                properties: {
+                  enabled: {
+                    type: "boolean",
+                  },
+                },
+                additionalProperties: false,
+              },
+              pollIntervalMs: {
+                type: "integer",
+                minimum: 1000,
+                maximum: 9007199254740991,
+              },
+              lookbackMs: {
+                type: "integer",
+                minimum: 1000,
+                maximum: 9007199254740991,
+              },
+              allowedSenders: {
+                type: "array",
+                items: {
+                  type: "string",
+                  minLength: 1,
+                },
+              },
+              allowedCommands: {
+                type: "array",
+                items: {
+                  type: "string",
+                  enum: ["[CIL-PING]", "[CIL-INCIDENT]", "[CIL-RESET]", "[CIL-RECOVERED]"],
+                },
+              },
+            },
+            additionalProperties: false,
+          },
+          nats: {
+            type: "object",
+            properties: {
+              url: {
+                type: "string",
+                minLength: 1,
+              },
+              stream: {
+                type: "string",
+                minLength: 1,
+              },
+              durableName: {
+                type: "string",
+                minLength: 1,
+              },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
       plugins: {
         type: "object",
         properties: {

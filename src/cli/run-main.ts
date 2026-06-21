@@ -190,6 +190,61 @@ async function tryRunGatewayRunFastPath(
   return true;
 }
 
+export function isModelRunFastPathArgv(argv: string[]): boolean {
+  const invocation = resolveCliArgvInvocation(argv);
+  return (
+    !invocation.hasHelpOrVersion &&
+    invocation.commandPath.length > 0 &&
+    invocation.commandPath[0] === "run"
+  );
+}
+
+async function tryRunModelRunFastPath(argv: string[]): Promise<boolean> {
+  if (!isModelRunFastPathArgv(argv)) {
+    return false;
+  }
+  const [
+    { Command },
+    { VERSION },
+    { emitCliBanner },
+    { resolveCliStartupPolicy },
+    { registerAgentCommands },
+  ] = await Promise.all([
+    import("commander"),
+    import("../version.js"),
+    import("./banner.js"),
+    import("./command-startup-policy.js"),
+    import("./program/register.agent.js"),
+  ]);
+  const invocation = resolveCliArgvInvocation(argv);
+  const startupPolicy = resolveCliStartupPolicy({
+    argv,
+    commandPath: invocation.commandPath,
+    jsonOutputMode: hasJsonOutputFlag(argv),
+  });
+  if (!startupPolicy.hideBanner) {
+    emitCliBanner(VERSION, { argv });
+  }
+  const program = new Command();
+  program.name("openclaw");
+  program.enablePositionalOptions();
+  program.option("--no-color", "Disable ANSI colors", false);
+  program.exitOverride((err) => {
+    process.exitCode = typeof err.exitCode === "number" ? err.exitCode : 1;
+    throw err;
+  });
+  registerAgentCommands(program, { agentChannelOptions: "last|telegram|discord|slack|whatsapp" });
+  try {
+    await program.parseAsync(argv);
+  } catch (error) {
+    if (!isCommanderParseExit(error)) {
+      throw error;
+    }
+    process.exitCode = error.exitCode;
+  }
+  return true;
+}
+
 async function closeCliMemoryManagers(): Promise<void> {
   try {
     const { hasMemoryRuntime } = await import("../plugins/memory-state.js");
@@ -323,6 +378,10 @@ export async function runCli(argv: string[] = process.argv) {
 
   // Enforce the minimum supported runtime before doing any work.
   assertSupportedRuntime();
+
+  if (await tryRunModelRunFastPath(normalizedArgv)) {
+    return;
+  }
 
   // Activate operator-managed proxy routing for network-capable commands.
   // Local Gateway/control-plane commands keep direct loopback access while

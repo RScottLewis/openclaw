@@ -1,4 +1,3 @@
-export type UpdateAvailable = import("../../../src/infra/update-startup.js").UpdateAvailable;
 import type { CronJobBase } from "../../../src/cron/types-shared.js";
 import type { ConfigUiHints } from "../../../src/shared/config-ui-hints-types.js";
 import type {
@@ -733,29 +732,101 @@ export type ModelCatalogEntry = {
   input?: Array<"text" | "image" | "document">;
 };
 
-export type ToolCatalogProfile =
-  import("../../../src/gateway/protocol/schema/types.js").ToolCatalogProfile;
-export type ToolCatalogEntry =
-  import("../../../src/gateway/protocol/schema/types.js").ToolCatalogEntry;
-export type ToolCatalogGroup =
-  import("../../../src/gateway/protocol/schema/types.js").ToolCatalogGroup;
-export type ToolsCatalogResult =
-  import("../../../src/gateway/protocol/schema/types.js").ToolsCatalogResult;
-export type ToolsEffectiveEntry =
-  import("../../../src/gateway/protocol/schema/types.js").ToolsEffectiveEntry;
-export type ToolsEffectiveGroup =
-  import("../../../src/gateway/protocol/schema/types.js").ToolsEffectiveGroup;
-export type ToolsEffectiveResult =
-  import("../../../src/gateway/protocol/schema/types.js").ToolsEffectiveResult;
+export type UpdateAvailable = {
+  currentVersion: string;
+  latestVersion: string;
+  channel: string;
+};
 
-export type ModelAuthExpiry =
-  import("../../../src/gateway/server-methods/models-auth-status.js").ModelAuthExpiry;
-export type ModelAuthStatusProfile =
-  import("../../../src/gateway/server-methods/models-auth-status.js").ModelAuthStatusProfile;
-export type ModelAuthStatusProvider =
-  import("../../../src/gateway/server-methods/models-auth-status.js").ModelAuthStatusProvider;
-export type ModelAuthStatusResult =
-  import("../../../src/gateway/server-methods/models-auth-status.js").ModelAuthStatusResult;
+export type ToolCatalogProfile = {
+  id: "minimal" | "coding" | "messaging" | "full";
+  label: string;
+};
+
+export type ToolCatalogEntry = {
+  id: string;
+  label: string;
+  description: string;
+  source: "core" | "plugin";
+  pluginId?: string;
+  optional?: boolean;
+  risk?: "low" | "medium" | "high";
+  tags?: string[];
+  defaultProfiles: Array<ToolCatalogProfile["id"]>;
+};
+
+export type ToolCatalogGroup = {
+  id: string;
+  label: string;
+  source: "core" | "plugin";
+  pluginId?: string;
+  tools: ToolCatalogEntry[];
+};
+
+export type ToolsCatalogResult = {
+  agentId: string;
+  profiles: ToolCatalogProfile[];
+  groups: ToolCatalogGroup[];
+};
+
+export type ToolsEffectiveEntry = {
+  id: string;
+  label: string;
+  description: string;
+  rawDescription: string;
+  source: "core" | "plugin" | "channel";
+  pluginId?: string;
+  channelId?: string;
+  risk?: "low" | "medium" | "high";
+  tags?: string[];
+};
+
+export type ToolsEffectiveGroup = {
+  id: "core" | "plugin" | "channel";
+  label: string;
+  source: "core" | "plugin" | "channel";
+  tools: ToolsEffectiveEntry[];
+};
+
+export type ToolsEffectiveResult = {
+  agentId: string;
+  profile: string;
+  groups: ToolsEffectiveGroup[];
+};
+
+export type ModelAuthExpiry = {
+  at: number;
+  remainingMs: number;
+  label: string;
+};
+
+export type ModelAuthStatusProfile = {
+  profileId: string;
+  type: "oauth" | "token" | "api_key";
+  status: "ok" | "expiring" | "expired" | "missing" | "static";
+  expiry?: ModelAuthExpiry;
+};
+
+export type ModelAuthStatusProvider = {
+  provider: string;
+  displayName: string;
+  status: "ok" | "expiring" | "expired" | "missing" | "static";
+  expiry?: ModelAuthExpiry;
+  profiles: ModelAuthStatusProfile[];
+  usage?: {
+    windows: Array<{
+      label: string;
+      usedPercent: number;
+      resetAt?: number;
+    }>;
+    plan?: string;
+  };
+};
+
+export type ModelAuthStatusResult = {
+  ts: number;
+  providers: ModelAuthStatusProvider[];
+};
 
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 

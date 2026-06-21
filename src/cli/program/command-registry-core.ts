@@ -110,7 +110,7 @@ const coreEntrySpecs: readonly CommandGroupDescriptorSpec<
     ]),
   ),
   defineImportedCommandGroupSpec(
-    ["agent", "agents"],
+    ["agent", "agents", "run"],
     () => import("./register.agent.js"),
     (mod, { program, ctx }) => {
       mod.registerAgentCommands(program, {

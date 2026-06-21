@@ -4,6 +4,8 @@ import { getTotalPendingReplies } from "../auto-reply/reply/dispatcher-registry.
 import type { CanvasHostServer } from "../canvas-host/server.js";
 import type { ChannelRuntimeSurface } from "../channels/plugins/channel-runtime-surface.types.js";
 import { type ChannelId, listChannelPlugins } from "../channels/plugins/index.js";
+import { startCilCommandSubscriberRuntime } from "../cil/cil-command-subscriber-runtime.js";
+import { startCilMessageIngressMonitorRuntime } from "../cil/cil-message-ingress-runtime.js";
 import { createDefaultDeps } from "../cli/deps.js";
 import { isRestartEnabled } from "../config/commands.flags.js";
 import {
@@ -713,6 +715,8 @@ export async function startGatewayServer(
   const deps = createDefaultDeps();
   let runtimeState: GatewayServerLiveState | null = null;
   let canvasHostServer: CanvasHostServer | null = null;
+  let stopCilMessageIngressMonitor: (() => void) | null = null;
+  let stopCilCommandSubscriber: (() => void) | null = null;
   const gatewayTls = await startupTrace.measure("tls.runtime", () =>
     loadGatewayTlsRuntime(cfgAtStart.gateway?.tls, log.child("tls")),
   );
@@ -828,6 +832,10 @@ export async function startGatewayServer(
   deps.cron = runtimeState.cronState.cron;
 
   const runClosePrelude = async () => {
+    stopCilMessageIngressMonitor?.();
+    stopCilMessageIngressMonitor = null;
+    stopCilCommandSubscriber?.();
+    stopCilCommandSubscriber = null;
     clearCurrentPluginMetadataSnapshot();
     const { runGatewayClosePrelude } = await loadGatewayCloseModule();
     await runGatewayClosePrelude({
@@ -1238,6 +1246,18 @@ export async function startGatewayServer(
       log,
     });
     runtimeState.heartbeatRunner = activated.heartbeatRunner;
+
+    const cilMessageIngressMonitor = await startCilMessageIngressMonitorRuntime({
+      cfg: cfgAtStart,
+      log: log.child("cil-ingress"),
+    });
+    stopCilMessageIngressMonitor = cilMessageIngressMonitor?.stop ?? null;
+
+    const cilCommandSubscriber = await startCilCommandSubscriberRuntime({
+      cfg: cfgAtStart,
+      log: log.child("cil-command-subscriber"),
+    });
+    stopCilCommandSubscriber = cilCommandSubscriber?.stop ?? null;
 
     const { startManagedGatewayConfigReloader } = await import("./server-reload-handlers.js");
     runtimeState.configReloader = startManagedGatewayConfigReloader({

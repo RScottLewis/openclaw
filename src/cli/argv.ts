@@ -377,7 +377,7 @@ export function shouldMigrateStateFromPath(path: string[]): boolean {
   if (primary === "models" && (secondary === "list" || secondary === "status")) {
     return false;
   }
-  if (primary === "agent") {
+  if (primary === "agent" || primary === "run") {
     return false;
   }
   return true;

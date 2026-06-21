@@ -297,7 +297,98 @@ const tryOutputBrowserHelp = () => {
   return true;
 };
 
-if (!isHelpFastPathDisabled() && (await tryOutputBareRootHelp())) {
+const tryHandleBootstrapModelCli = async () => {
+  const argv = process.argv;
+  if (argv.length < 3 || argv[2] !== "model") return false;
+
+  const SAFE = ["openai-codex/gpt-5.2", "openai-codex/gpt-5.5"];
+  const sub = argv[3] || "";
+
+  const fsp = await import("node:fs/promises");
+  const osMod = await import("node:os");
+  const pathMod = await import("node:path");
+
+  const configPath =
+    process.env.OPENCLAW_CONFIG_PATH || pathMod.join(osMod.homedir(), ".openclaw", "openclaw.json");
+
+  const readConfig = async () => JSON.parse(await fsp.readFile(configPath, "utf8"));
+  const writeConfigAtomic = async (next) => {
+    const dir = pathMod.dirname(configPath);
+    const tmp = pathMod.join(dir, `.openclaw.json.tmp.${process.pid}.${Date.now()}`);
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    await fsp.rename(tmp, configPath);
+  };
+
+  const usage = () => {
+    process.stdout.write(
+      [
+        "Usage:",
+        "  openclaw model list",
+        "  openclaw model current",
+        "  openclaw model set <model>",
+        "",
+        `Allowed models: ${SAFE.join(", ")}`,
+        "",
+      ].join("\n"),
+    );
+  };
+
+  try {
+    if (!sub || sub === "--help" || sub === "-h") {
+      usage();
+      return true;
+    }
+
+    const cfg = await readConfig();
+    const current = cfg?.agents?.defaults?.model?.primary || "";
+
+    if (sub === "list") {
+      for (const id of SAFE) {
+        process.stdout.write(`${current === id ? "*" : " "} ${id}\n`);
+      }
+      return true;
+    }
+
+    if (sub === "current") {
+      process.stdout.write((current || "(unset)") + "\n");
+      return true;
+    }
+
+    if (sub === "set") {
+      const target = (argv[4] || "").trim();
+      if (!SAFE.includes(target)) {
+        process.stderr.write(
+          `Unsupported model: ${target || "(missing)"}\nAllowed: ${SAFE.join(", ")}\n`,
+        );
+        process.exitCode = 2;
+        return true;
+      }
+      cfg.agents = cfg.agents || {};
+      cfg.agents.defaults = cfg.agents.defaults || {};
+      cfg.agents.defaults.model = cfg.agents.defaults.model || {};
+      cfg.agents.defaults.model.primary = target;
+      await writeConfigAtomic(cfg);
+      process.stdout.write(`Default model set to: ${target}\n`);
+      process.stdout.write(
+        "If /status still shows the old model, restart the gateway (openclaw gateway restart).\n",
+      );
+      return true;
+    }
+
+    usage();
+    process.exitCode = 2;
+    return true;
+  } catch (err) {
+    process.stderr.write(String(err?.stack || err) + "\n");
+    process.exitCode = 1;
+    return true;
+  }
+};
+
+if (await tryHandleBootstrapModelCli()) {
+  // OK
+} else if (!isHelpFastPathDisabled() && (await tryOutputBareRootHelp())) {
   // OK
 } else if (!isHelpFastPathDisabled() && tryOutputBrowserHelp()) {
   // OK

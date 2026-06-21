@@ -616,10 +616,11 @@ async function agentCommandInternal(
     const skillFilter = resolveAgentSkillsFilter(cfg, sessionAgentId);
     const currentSkillsSnapshot = sessionEntry?.skillsSnapshot;
     const shouldRefreshSkillsSnapshot =
-      !currentSkillsSnapshot ||
-      shouldRefreshSnapshotForVersion(currentSkillsSnapshot.version, skillsSnapshotVersion) ||
-      !matchesSkillFilter(currentSkillsSnapshot.skillFilter, skillFilter);
-    const needsSkillsSnapshot = isNewSession || shouldRefreshSkillsSnapshot;
+      !isRawModelRun &&
+      (!currentSkillsSnapshot ||
+        shouldRefreshSnapshotForVersion(currentSkillsSnapshot.version, skillsSnapshotVersion) ||
+        !matchesSkillFilter(currentSkillsSnapshot.skillFilter, skillFilter));
+    const needsSkillsSnapshot = !isRawModelRun && (isNewSession || shouldRefreshSkillsSnapshot);
     const skillsSnapshot = needsSkillsSnapshot
       ? await (async () => {
           const [
@@ -648,7 +649,9 @@ async function agentCommandInternal(
             agentId: sessionAgentId,
           });
         })()
-      : currentSkillsSnapshot;
+      : isRawModelRun
+        ? undefined
+        : currentSkillsSnapshot;
 
     if (skillsSnapshot && sessionStore && sessionKey && needsSkillsSnapshot) {
       const now = Date.now();

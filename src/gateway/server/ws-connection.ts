@@ -22,6 +22,11 @@ import { getHealthVersion, incrementPresenceVersion } from "./health-state.js";
 import type { PreauthConnectionBudget } from "./preauth-connection-budget.js";
 import { broadcastPresenceSnapshot } from "./presence-events.js";
 import {
+  AuthLogRateLimiter,
+  createAuthLogRateLimitKey,
+  shouldRateLimitTokenMismatch,
+} from "./ws-connection/auth-log-rate-limit.js";
+import {
   attachGatewayWsMessageHandler,
   type WsOriginCheckMetrics,
 } from "./ws-connection/message-handler.js";
@@ -29,6 +34,7 @@ import { resolveSharedGatewaySessionGeneration } from "./ws-shared-generation.js
 import type { GatewayWsClient } from "./ws-types.js";
 
 type SubsystemLogger = ReturnType<typeof createSubsystemLogger>;
+const closeBeforeConnectAuthLogLimiter = new AuthLogRateLimiter();
 
 const LOG_HEADER_MAX_LEN = 300;
 const LOG_HEADER_FORMAT_REGEX = /\p{Cf}/gu;
@@ -326,13 +332,30 @@ export function attachGatewayWsConnectionHandler(params: AttachGatewayWsConnecti
         ...closeMeta,
       };
       if (!client) {
-        const logFn = isNoisySwiftPmHelperClose(requestUserAgent, remoteAddr)
-          ? logWsControl.debug
-          : logWsControl.warn;
-        logFn(
-          `closed before connect conn=${connId} peer=${endpoint ?? "n/a"} remote=${remoteAddr ?? "?"} fwd=${logForwardedFor || "n/a"} origin=${logOrigin || "n/a"} host=${logHost || "n/a"} ua=${logUserAgent || "n/a"} code=${code ?? "n/a"} reason=${logReason || "n/a"}`,
-          closeContext,
-        );
+        const closeLogMessage = `closed before connect conn=${connId} peer=${endpoint ?? "n/a"} remote=${remoteAddr ?? "?"} fwd=${logForwardedFor || "n/a"} origin=${logOrigin || "n/a"} host=${logHost || "n/a"} ua=${logUserAgent || "n/a"} code=${code ?? "n/a"} reason=${logReason || "n/a"}`;
+        if (isNoisySwiftPmHelperClose(requestUserAgent, remoteAddr)) {
+          logWsControl.debug(closeLogMessage, closeContext);
+        } else if (shouldRateLimitTokenMismatch(logReason)) {
+          const decision = closeBeforeConnectAuthLogLimiter.register(
+            createAuthLogRateLimitKey({
+              reason: logReason,
+              remoteAddr,
+              origin: logOrigin,
+              host: logHost,
+              userAgent: logUserAgent,
+            }),
+          );
+          if (decision.shouldWarn) {
+            logWsControl.warn(
+              `${closeLogMessage}${decision.suppressed > 0 ? ` suppressed=${decision.suppressed}` : ""}`,
+              closeContext,
+            );
+          } else {
+            logWsControl.debug(closeLogMessage, closeContext);
+          }
+        } else {
+          logWsControl.warn(closeLogMessage, closeContext);
+        }
       }
       if (client && isWebchatClient(client.connect.client)) {
         logWsControl.info(

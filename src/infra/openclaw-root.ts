@@ -1,6 +1,35 @@
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { openClawRootFs, openClawRootFsSync } from "./openclaw-root.fs.runtime.js";
+
+// NOTE: This module may be imported by the Control UI build graph.
+// Avoid top-level static imports from node:* so Vite doesn't try to bundle Node-only shims.
+// Node-only helpers are loaded lazily inside functions.
+
+type NodePathModule = typeof import("node:path");
+type NodeUrlModule = typeof import("node:url");
+
+function getBuiltinModule<T>(id: string): T {
+  const getBuiltinModule = (
+    process as NodeJS.Process & {
+      getBuiltinModule?: (id: string) => unknown;
+    }
+  ).getBuiltinModule;
+  if (typeof getBuiltinModule !== "function") {
+    throw new Error("openclaw root resolution is Node-only and unavailable here.");
+  }
+  const module = getBuiltinModule(id);
+  if (!module) {
+    throw new Error(`Unable to load ${id} for openclaw root resolution.`);
+  }
+  return module as T;
+}
+
+function getNodePath(): NodePathModule {
+  return getBuiltinModule<NodePathModule>("path");
+}
+
+function getNodeUrl(): NodeUrlModule {
+  return getBuiltinModule<NodeUrlModule>("url");
+}
 
 const CORE_PACKAGE_NAMES = new Set(["openclaw"]);
 
@@ -11,6 +40,7 @@ function parsePackageName(raw: string): string | null {
 
 async function readPackageName(dir: string): Promise<string | null> {
   try {
+    const path = getNodePath();
     return parsePackageName(await openClawRootFs.readFile(path.join(dir, "package.json"), "utf-8"));
   } catch {
     return null;
@@ -19,6 +49,7 @@ async function readPackageName(dir: string): Promise<string | null> {
 
 function readPackageNameSync(dir: string): string | null {
   try {
+    const path = getNodePath();
     return parsePackageName(
       openClawRootFsSync.readFileSync(path.join(dir, "package.json"), "utf-8"),
     );
@@ -48,6 +79,7 @@ function findPackageRootSync(startDir: string, maxDepth = 12): string | null {
 }
 
 function* iterAncestorDirs(startDir: string, maxDepth: number): Generator<string> {
+  const path = getNodePath();
   let current = path.resolve(startDir);
   for (let i = 0; i < maxDepth; i += 1) {
     yield current;
@@ -60,6 +92,7 @@ function* iterAncestorDirs(startDir: string, maxDepth: number): Generator<string
 }
 
 function candidateDirsFromArgv1(argv1: string): string[] {
+  const path = getNodePath();
   const normalized = path.resolve(argv1);
   const candidates = [path.dirname(normalized)];
 
@@ -119,6 +152,8 @@ function buildCandidates(opts: { cwd?: string; argv1?: string; moduleUrl?: strin
 
   if (opts.moduleUrl) {
     try {
+      const path = getNodePath();
+      const { fileURLToPath } = getNodeUrl();
       candidates.push(path.dirname(fileURLToPath(opts.moduleUrl)));
     } catch {
       // Ignore invalid file:// URLs and keep other package-root hints.

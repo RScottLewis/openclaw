@@ -1,6 +1,9 @@
 import { resolveDefaultAgentId } from "../agents/agent-scope.js";
 import { abortAndDrainEmbeddedPiRun } from "../agents/pi-embedded.js";
 import { cleanupBrowserSessionsForLifecycleEnd } from "../browser-lifecycle-cleanup.js";
+import { isImessageDirectOutboundEnabled } from "../cil/imessage-direct-outbound.js";
+import type { ImessageDirectOutboundPayload } from "../cil/imessage-direct-outbound.js";
+import { NatsCoreAdapter } from "../cil/nats-core-adapter.js";
 import type { CliDeps } from "../cli/deps.types.js";
 import { getRuntimeConfig } from "../config/io.js";
 import {
@@ -11,6 +14,11 @@ import {
 import { resolveStorePath } from "../config/sessions/paths.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { runCronIsolatedAgentTurn } from "../cron/isolated-agent.js";
+import {
+  isRateLimitRecoveryJob,
+  parseRecoveryNoticeMetadata,
+  publishRateLimitRecoveryImessageNotification,
+} from "../cron/rate-limit-recovery-notice.js";
 import {
   appendCronRunLog,
   resolveCronRunLogPath,
@@ -386,6 +394,13 @@ export function buildGatewayCronService(params: {
           globalFailureDestination: params.cfg.cron?.failureDestination,
           warnedLegacyWebhookJobs,
         });
+        if (job && evt.status === "ok" && isRateLimitRecoveryJob(job)) {
+          void publishRecoveryNoticeImessageIfNeeded({
+            job,
+            cfg: getRuntimeConfig(),
+            logger: cronLogger,
+          });
+        }
 
         const logPath = resolveCronRunLogPath({
           storePath,
@@ -422,4 +437,81 @@ export function buildGatewayCronService(params: {
   });
 
   return { cron, storePath, cronEnabled };
+}
+
+export async function publishRecoveryNoticeImessageIfNeeded(params: {
+  job: CronJob;
+  cfg: OpenClawConfig;
+  logger: ReturnType<typeof getChildLogger>;
+  env?: NodeJS.ProcessEnv;
+  publishOutbound?: (subject: string, payload: ImessageDirectOutboundPayload) => Promise<void>;
+}) {
+  if (!isImessageDirectOutboundEnabled(params.env)) {
+    params.logger.info(
+      { jobId: params.job.id, jobName: params.job.name, notification: "skipped" },
+      "cron: recovery notice outbound iMessage skipped: CIL_IMESSAGE_OUTBOUND_ENABLED not enabled",
+    );
+    return;
+  }
+  if (params.publishOutbound) {
+    const result = await publishRateLimitRecoveryImessageNotification({
+      env: params.env,
+      publishOutbound: params.publishOutbound,
+      text: params.job.payload?.kind === "systemEvent" ? params.job.payload.text : undefined,
+      correlationId: parseRecoveryNoticeMetadata(params.job)?.correlationId ?? params.job.id,
+    });
+    params.logger.info(
+      { jobId: params.job.id, jobName: params.job.name, notification: result },
+      result === "published"
+        ? "cron: recovery notice outbound iMessage sent"
+        : "cron: recovery notice outbound iMessage skipped",
+    );
+    return;
+  }
+  const natsUrl = params.cfg.cil?.nats?.url ?? process.env.CIL_NATS_URL;
+  if (!natsUrl) {
+    params.logger.info(
+      { jobId: params.job.id, jobName: params.job.name, notification: "skipped" },
+      "cron: recovery notice outbound iMessage skipped: no CIL NATS URL configured",
+    );
+    return;
+  }
+  params.logger.info(
+    { jobId: params.job.id, jobName: params.job.name, notification: "attempted" },
+    "cron: recovery notice outbound iMessage attempted",
+  );
+  const adapter = new NatsCoreAdapter({
+    servers: natsUrl,
+    name: "openclaw-rate-limit-recovery-notifier",
+  });
+  try {
+    await adapter.connect();
+    const result = await publishRateLimitRecoveryImessageNotification({
+      publishOutbound: async (subject, payload) => {
+        await adapter.publish(subject, payload);
+      },
+      text: params.job.payload?.kind === "systemEvent" ? params.job.payload.text : undefined,
+      correlationId: parseRecoveryNoticeMetadata(params.job)?.correlationId ?? params.job.id,
+    });
+    if (result !== "disabled") {
+      params.logger.info(
+        { jobId: params.job.id, jobName: params.job.name, notification: result },
+        result === "published"
+          ? "cron: recovery notice outbound iMessage sent"
+          : "cron: recovery notice outbound iMessage skipped",
+      );
+    }
+  } catch (err) {
+    params.logger.warn(
+      { jobId: params.job.id, err: formatErrorMessage(err) },
+      "cron: rate-limit recovery iMessage notification failed",
+    );
+  } finally {
+    await adapter.close().catch((err) => {
+      params.logger.debug(
+        { jobId: params.job.id, err: formatErrorMessage(err) },
+        "cron: rate-limit recovery NATS close failed",
+      );
+    });
+  }
 }

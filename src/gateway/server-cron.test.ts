@@ -96,7 +96,8 @@ vi.mock("../plugins/hook-runner-global.js", () => ({
   getGlobalHookRunner: getGlobalHookRunnerMock,
 }));
 
-import { buildGatewayCronService } from "./server-cron.js";
+import type { CronJob } from "../cron/types.js";
+import { buildGatewayCronService, publishRecoveryNoticeImessageIfNeeded } from "./server-cron.js";
 
 function createCronConfig(name: string): OpenClawConfig {
   const tmpDir = path.join(os.tmpdir(), `${name}-${Date.now()}`);
@@ -125,6 +126,57 @@ describe("buildGatewayCronService", () => {
       hasHooks: (hookName: string) => hookName === "cron_changed",
       runCronChanged: runCronChangedMock,
     });
+  });
+
+  it("logs enabled recovery-notice outbound iMessage status", async () => {
+    const logger = {
+      debug: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+    } as Parameters<typeof publishRecoveryNoticeImessageIfNeeded>[0]["logger"];
+    const publishOutbound = vi.fn(async () => {});
+    const job: CronJob = {
+      id: "recovery-job",
+      name: "oc.recovery.notify.once",
+      description:
+        'Scheduled Recovery Notice: {"type":"CONTROL_PLANE_COOLDOWN","correlationId":"demo","readyAt":"2026-06-20T14:50:00.000Z","cooldownMinutes":110,"notifySession":"agent:main:main","notifyPhone":"+16315228615","deleteAfterRun":true,"visibleInDashboard":true}',
+      enabled: true,
+      deleteAfterRun: true,
+      createdAtMs: 0,
+      updatedAtMs: 0,
+      schedule: { kind: "at", at: "2026-06-20T14:50:00.000Z" },
+      sessionTarget: "main",
+      wakeMode: "now",
+      payload: { kind: "systemEvent", text: "[OC-READY]" },
+      state: {},
+    };
+
+    await publishRecoveryNoticeImessageIfNeeded({
+      job,
+      cfg: {} as OpenClawConfig,
+      logger,
+      env: { CIL_IMESSAGE_OUTBOUND_ENABLED: "true" },
+      publishOutbound,
+    });
+
+    expect(publishOutbound).toHaveBeenCalledWith(
+      "imessage.direct.message.send",
+      expect.objectContaining({
+        recipient: "+16315228615",
+        reason: "operator-notification",
+        sourceSession: "agent:main:main",
+        text: "[OC-READY]",
+      }),
+    );
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: "recovery-job",
+        jobName: "oc.recovery.notify.once",
+        notification: "published",
+      }),
+      "cron: recovery notice outbound iMessage sent",
+    );
   });
 
   it("emits cron_changed hooks with computed next run state", async () => {

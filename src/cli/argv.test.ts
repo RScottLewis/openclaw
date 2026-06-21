@@ -474,6 +474,7 @@ describe("argv helpers", () => {
     { argv: ["node", "openclaw", "models", "status"], expected: false },
     { argv: ["node", "openclaw", "update", "status", "--json"], expected: false },
     { argv: ["node", "openclaw", "agent", "--message", "hi"], expected: false },
+    { argv: ["node", "openclaw", "run", "--model", "gpt-5.5"], expected: false },
     { argv: ["node", "openclaw", "agents", "list"], expected: true },
     { argv: ["node", "openclaw", "message", "send"], expected: true },
   ] as const)("decides when to migrate state: $argv", ({ argv, expected }) => {
@@ -485,6 +486,7 @@ describe("argv helpers", () => {
     { path: ["update", "status"], expected: false },
     { path: ["config", "get"], expected: false },
     { path: ["models", "status"], expected: false },
+    { path: ["run"], expected: false },
     { path: ["agents", "list"], expected: true },
   ])("reuses command path for migrate state decisions: $path", ({ path, expected }) => {
     expect(shouldMigrateStateFromPath(path)).toBe(expected);

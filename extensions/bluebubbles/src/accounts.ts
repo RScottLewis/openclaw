@@ -48,7 +48,7 @@ function mergeBlueBubblesAccountConfig(
     accountId,
     omitKeys: ["defaultAccount"],
     normalizeAccountId,
-    nestedObjectKeys: ["network", "catchup"],
+    nestedObjectKeys: ["network", "catchup", "cilTestIngress"],
   });
   return {
     ...merged,

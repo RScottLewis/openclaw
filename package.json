@@ -1633,6 +1633,7 @@
     "json5": "^2.2.3",
     "jszip": "^3.10.1",
     "markdown-it": "14.1.1",
+    "nats": "^2.29.3",
     "openai": "^6.35.0",
     "playwright-core": "1.59.1",
     "proxy-agent": "^8.0.1",

@@ -1,5 +1,25 @@
-import { createRequire } from "node:module";
 import { normalizeOptionalString } from "./shared/string-coerce.js";
+
+// NOTE: This module may be imported by the Control UI build graph.
+// Avoid top-level node:* imports so Vite doesn't try to bundle Node-only shims.
+
+type NodeModuleModule = typeof import("node:module");
+
+function getNodeModule(): NodeModuleModule {
+  const getBuiltinModule = (
+    process as NodeJS.Process & {
+      getBuiltinModule?: (id: string) => unknown;
+    }
+  ).getBuiltinModule;
+  if (typeof getBuiltinModule !== "function") {
+    throw new Error("openclaw version resolution is Node-only and unavailable here.");
+  }
+  const module = getBuiltinModule("module");
+  if (!module) {
+    throw new Error("Unable to load module for openclaw version resolution.");
+  }
+  return module as NodeModuleModule;
+}
 
 declare const __OPENCLAW_VERSION__: string | undefined;
 const CORE_PACKAGE_NAME = "openclaw";
@@ -23,6 +43,7 @@ function readVersionFromJsonCandidates(
   opts: { requirePackageName?: boolean } = {},
 ): string | null {
   try {
+    const { createRequire } = getNodeModule();
     const require = createRequire(moduleUrl);
     for (const candidate of candidates) {
       try {

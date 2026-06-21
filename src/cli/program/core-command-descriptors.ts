@@ -76,6 +76,11 @@ const coreCliCommandCatalog = defineCommandDescriptorCatalog([
     hasSubcommands: false,
   },
   {
+    name: "run",
+    description: "Run a one-shot local model probe",
+    hasSubcommands: false,
+  },
+  {
     name: "agents",
     description: "Manage isolated agents (workspaces, auth, routing)",
     hasSubcommands: true,

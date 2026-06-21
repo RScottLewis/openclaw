@@ -10,7 +10,7 @@ import {
   shouldUseBrowserHelpFastPath,
   shouldUseRootHelpFastPath,
 } from "./run-main-policy.js";
-import { isGatewayRunFastPathArgv } from "./run-main.js";
+import { isGatewayRunFastPathArgv, isModelRunFastPathArgv } from "./run-main.js";
 
 const memoryWikiCommandAliasRegistry: PluginManifestCommandAliasRegistry = {
   plugins: [
@@ -149,6 +149,18 @@ describe("shouldStartProxyForCli", () => {
   it("starts managed proxy routing for the --update shorthand", () => {
     expect(shouldStartProxyForCli(["node", "openclaw", "--update"])).toBe(true);
     expect(shouldStartProxyForCli(["node", "openclaw", "--profile", "p", "--update"])).toBe(true);
+  });
+
+  it("does not start managed proxy routing for local model probes", () => {
+    expect(shouldStartProxyForCli(["node", "openclaw", "run", "--model", "gpt-5.5"])).toBe(false);
+  });
+});
+
+describe("isModelRunFastPathArgv", () => {
+  it("uses the fast path for model probes but keeps help on normal command registration", () => {
+    expect(isModelRunFastPathArgv(["node", "openclaw", "run", "--model", "gpt-5.5"])).toBe(true);
+    expect(isModelRunFastPathArgv(["node", "openclaw", "run", "--help"])).toBe(false);
+    expect(isModelRunFastPathArgv(["node", "openclaw", "agent", "--message", "hi"])).toBe(false);
   });
 });
 

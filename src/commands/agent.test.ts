@@ -459,6 +459,7 @@ describe("agentCommand", () => {
           modelRun: true,
           promptMode: "none",
           disableTools: true,
+          skillsSnapshot: undefined,
         }),
       );
     });

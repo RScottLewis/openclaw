@@ -8,6 +8,7 @@ vi.mock("./register.agent.js", () => ({
   registerAgentCommands: (program: Command) => {
     program.command("agent");
     program.command("agents");
+    program.command("run");
   },
 }));
 
@@ -78,6 +79,7 @@ describe("command-registry", () => {
     expect(names).toContain("mcp");
     expect(names).toContain("agent");
     expect(names).toContain("agents");
+    expect(names).toContain("run");
   });
 
   it("returns only commands that support subcommands", () => {
@@ -90,6 +92,7 @@ describe("command-registry", () => {
     expect(names).toContain("commitments");
     expect(names).toContain("tasks");
     expect(names).not.toContain("agent");
+    expect(names).not.toContain("run");
     expect(names).not.toContain("crestodian");
     expect(names).not.toContain("status");
     expect(names).not.toContain("doctor");

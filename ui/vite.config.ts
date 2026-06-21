@@ -24,6 +24,16 @@ export default defineConfig(() => {
   return {
     base,
     publicDir: path.resolve(here, "public"),
+    resolve: {
+      alias: [
+        {
+          // Prevent Node-only helpers from being bundled into the browser build.
+          // Some shared modules import openclaw-root; in the Control UI we replace it with a browser stub.
+          find: /openclaw\/src\/infra\/openclaw-root(\.(ts|js))?$/,
+          replacement: path.resolve(here, "src/shims/openclaw-root.browser.ts"),
+        },
+      ],
+    },
     optimizeDeps: {
       include: ["lit/directives/repeat.js"],
     },

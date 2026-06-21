@@ -391,6 +391,7 @@ export function renderCron(props: CronProps) {
     props.jobsLastStatusFilter !== "all" ||
     props.jobsSortBy !== "nextRunAtMs" ||
     props.jobsSortDir !== "asc";
+  const recoveryNoticeJobs = props.jobs.filter(isScheduledRecoveryNoticeJob);
   const submitDisabledReason =
     blockedByValidation && !props.canSubmit
       ? blockingFields.length === 1
@@ -438,6 +439,27 @@ export function renderCron(props: CronProps) {
 
     <section class="cron-workspace">
       <div class="cron-workspace-main">
+        ${recoveryNoticeJobs.length > 0
+          ? html`
+              <section class="card">
+                <div
+                  class="row"
+                  style="justify-content: space-between; align-items: flex-start; gap: 12px;"
+                >
+                  <div>
+                    <div class="card-title">${t("cron.recovery.title")}</div>
+                    <div class="card-sub">${t("cron.recovery.subtitle")}</div>
+                  </div>
+                  <div class="muted">
+                    ${t("cron.recovery.count", { count: String(recoveryNoticeJobs.length) })}
+                  </div>
+                </div>
+                <div class="list" style="margin-top: 12px;">
+                  ${recoveryNoticeJobs.map((job) => renderRecoveryNoticeJob(job, props))}
+                </div>
+              </section>
+            `
+          : nothing}
         <section class="card">
           <div
             class="row"
@@ -1461,6 +1483,65 @@ function renderScheduleFields(props: CronProps) {
         <div class="cron-help">${t("cron.form.timezoneHelp")}</div>
       </label>
       <div class="cron-help cron-span-2">${t("cron.form.jitterHelp")}</div>
+    </div>
+  `;
+}
+
+function isScheduledRecoveryNoticeJob(job: CronJob) {
+  return (
+    job.name === "oc.recovery.notify.once" ||
+    job.description?.startsWith("Scheduled Recovery Notice: ")
+  );
+}
+
+function renderRecoveryNoticeJob(job: CronJob, props: CronProps) {
+  const readyAtMs =
+    job.state?.nextRunAtMs ?? (job.schedule.kind === "at" ? Date.parse(job.schedule.at) : NaN);
+  const readyAt = Number.isFinite(readyAtMs) ? formatMs(readyAtMs) : t("common.na");
+  const countdown = Number.isFinite(readyAtMs) ? formatStateRelative(readyAtMs) : t("common.na");
+  return html`
+    <div class="list-item cron-job">
+      <div class="cron-job-header">
+        <div class="list-main">
+          <div class="list-title">${t("cron.recovery.reason")}</div>
+          <div class="list-sub">${t("cron.recovery.readyAt", { readyAt })}</div>
+        </div>
+        <div class="list-meta">${countdown}</div>
+      </div>
+      <div class="cron-job-detail">
+        <span class="cron-job-detail-label">${t("cron.recovery.target")}</span>
+        <span class="muted cron-job-detail-value">agent:main:main, +16315228615</span>
+      </div>
+      <div class="cron-job-footer">
+        <div class="chip-row cron-job-chips">
+          <span class=${`chip ${job.enabled ? "chip-ok" : "chip-danger"}`}>
+            ${job.enabled ? t("cron.recovery.scheduled") : t("cron.jobList.disabled")}
+          </span>
+          <span class="chip">${t("cron.recovery.once")}</span>
+        </div>
+        <div class="row cron-job-actions">
+          <button
+            class="btn"
+            ?disabled=${props.busy}
+            @click=${(event: Event) => {
+              event.stopPropagation();
+              props.onLoadRuns(job.id);
+            }}
+          >
+            ${t("cron.jobList.history")}
+          </button>
+          <button
+            class="btn danger"
+            ?disabled=${props.busy}
+            @click=${(event: Event) => {
+              event.stopPropagation();
+              props.onRemove(job);
+            }}
+          >
+            ${t("cron.recovery.cancel")}
+          </button>
+        </div>
+      </div>
     </div>
   `;
 }

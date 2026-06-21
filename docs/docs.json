@@ -1598,6 +1598,7 @@
                       "cli/commitments",
                       "cli/message",
                       "cli/models",
+                      "cli/run",
                       "cli/sessions",
                       "cli/system",
                       "cli/tasks"

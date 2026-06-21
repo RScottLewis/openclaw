@@ -87,6 +87,12 @@ const DEFAULT_TEXT_LIMIT = 4000;
 const invalidAckReactions = new Set<string>();
 const REPLY_DIRECTIVE_TAG_RE = /\[\[\s*(?:reply_to_current|reply_to\s*:\s*[^\]\n]+)\s*\]\]/gi;
 const PENDING_OUTBOUND_MESSAGE_ID_TTL_MS = 2 * 60 * 1000;
+const DEFAULT_CIL_TEST_COMMANDS = [
+  "[CIL-PING]",
+  "[CIL-INCIDENT]",
+  "[CIL-RESET]",
+  "[CIL-RECOVERED]",
+];
 
 type PendingOutboundMessageId = {
   id: number;
@@ -107,6 +113,39 @@ let pendingOutboundMessageIdCounter = 0;
 
 function normalizeSnippet(value: string): string {
   return normalizeOptionalLowercaseString(stripMarkdown(value).replace(/\s+/g, " ")) ?? "";
+}
+
+function normalizeCilTestCommand(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim().toUpperCase();
+  return trimmed ? trimmed : null;
+}
+
+export function isBlueBubblesCilTestIngressAllowed(
+  text: string,
+  config: { cilTestIngress?: { enabled?: boolean; commands?: string[] } } | null | undefined,
+): boolean {
+  if (config?.cilTestIngress?.enabled !== true) {
+    return true;
+  }
+  const normalizedText = text.trim().toUpperCase();
+  if (!normalizedText) {
+    return false;
+  }
+  const configuredCommands = (config.cilTestIngress.commands ?? [])
+    .map(normalizeCilTestCommand)
+    .filter((command): command is string => Boolean(command));
+  const allowedCommands =
+    configuredCommands.length > 0 ? configuredCommands : DEFAULT_CIL_TEST_COMMANDS;
+  return allowedCommands.some(
+    (command) =>
+      normalizedText === command ||
+      normalizedText.startsWith(`${command} `) ||
+      normalizedText.startsWith(`${command}\n`) ||
+      normalizedText.startsWith(`${command}\t`),
+  );
 }
 
 type BlueBubblesChatRecord = Record<string, unknown>;
@@ -775,6 +814,15 @@ async function processMessageAfterDedupe(
   const isGroup = typeof groupFlag === "boolean" ? groupFlag : message.isGroup;
 
   const text = message.text.trim();
+  if (!isBlueBubblesCilTestIngressAllowed(text, account.config)) {
+    logInboundDrop({
+      log: (msg) => logVerbose(core, runtime, msg),
+      channel: "bluebubbles",
+      reason: "CIL test ingress command gate",
+      target: message.senderId,
+    });
+    return;
+  }
   let attachments = message.attachments ?? [];
   const baseUrl = normalizeSecretInputString(account.config.serverUrl);
   const password = normalizeSecretInputString(account.config.password);

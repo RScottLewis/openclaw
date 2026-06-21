@@ -1,12 +1,46 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+// NOTE: This module can be reached by the Control UI build graph.
+// Avoid top-level static imports from node:* so Vite doesn't attempt to bundle Node-only shims.
+
+type NodeFsModule = typeof import("node:fs");
+type NodeOsModule = typeof import("node:os");
+type NodePathModule = typeof import("node:path");
+type NodeUrlModule = typeof import("node:url");
+
+function getBuiltinModule<T>(id: string): T {
+  const getBuiltinModule = (
+    process as NodeJS.Process & {
+      getBuiltinModule?: (id: string) => unknown;
+    }
+  ).getBuiltinModule;
+  if (typeof getBuiltinModule !== "function") {
+    throw new Error("bundled plugin directory resolution is Node-only and unavailable here.");
+  }
+  const module = getBuiltinModule(id);
+  if (!module) {
+    throw new Error(`Unable to load ${id} for bundled plugin directory resolution.`);
+  }
+  return module as T;
+}
+
+function getNodeFs(): NodeFsModule {
+  return getBuiltinModule<NodeFsModule>("fs");
+}
+
+function getNodeOs(): NodeOsModule {
+  return getBuiltinModule<NodeOsModule>("os");
+}
+
+function getNodePath(): NodePathModule {
+  return getBuiltinModule<NodePathModule>("path");
+}
+
+function getNodeUrl(): NodeUrlModule {
+  return getBuiltinModule<NodeUrlModule>("url");
+}
 import { resolveOpenClawPackageRootSync } from "../infra/openclaw-root.js";
 import { normalizeOptionalLowercaseString } from "../shared/string-coerce.js";
 import { resolveUserPath } from "../utils.js";
 
-const DISABLED_BUNDLED_PLUGINS_DIR = path.join(os.tmpdir(), "openclaw-empty-bundled-plugins");
 const TEST_TRUST_BUNDLED_PLUGINS_DIR_ENV = "OPENCLAW_TEST_TRUST_BUNDLED_PLUGINS_DIR";
 let bundledPluginsDirOverrideForTest: string | undefined;
 
@@ -21,11 +55,17 @@ export function areBundledPluginsDisabled(env: NodeJS.ProcessEnv = process.env):
 }
 
 function resolveDisabledBundledPluginsDir(): string {
-  fs.mkdirSync(DISABLED_BUNDLED_PLUGINS_DIR, { recursive: true });
-  return DISABLED_BUNDLED_PLUGINS_DIR;
+  const fs = getNodeFs();
+  const os = getNodeOs();
+  const path = getNodePath();
+  const disabledBundledPluginsDir = path.join(os.tmpdir(), "openclaw-empty-bundled-plugins");
+  fs.mkdirSync(disabledBundledPluginsDir, { recursive: true });
+  return disabledBundledPluginsDir;
 }
 
 function isSourceCheckoutRoot(packageRoot: string): boolean {
+  const fs = getNodeFs();
+  const path = getNodePath();
   return (
     fs.existsSync(path.join(packageRoot, ".git")) &&
     fs.existsSync(path.join(packageRoot, "pnpm-workspace.yaml")) &&
@@ -49,6 +89,8 @@ function shouldTrustTestBundledPluginsDirOverride(env: NodeJS.ProcessEnv): boole
 }
 
 function hasUsableBundledPluginTree(pluginsDir: string): boolean {
+  const fs = getNodeFs();
+  const path = getNodePath();
   if (!fs.existsSync(pluginsDir)) {
     return false;
   }
@@ -69,6 +111,7 @@ function hasUsableBundledPluginTree(pluginsDir: string): boolean {
 }
 
 function safeRealpathSync(targetPath: string): string | null {
+  const fs = getNodeFs();
   try {
     return fs.realpathSync.native(targetPath);
   } catch {
@@ -77,11 +120,13 @@ function safeRealpathSync(targetPath: string): string | null {
 }
 
 function pathContains(parentDir: string, childPath: string): boolean {
+  const path = getNodePath();
   const relative = path.relative(parentDir, childPath);
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function trustedBundledPluginRootsForPackageRoot(packageRoot: string): string[] {
+  const path = getNodePath();
   const roots = [
     path.join(packageRoot, "dist", "extensions"),
     path.join(packageRoot, "dist-runtime", "extensions"),
@@ -103,6 +148,8 @@ function resolvePackageRootsForBundledPlugins(): string[] {
 export function resolveSourceCheckoutDependencyDiagnostic(
   env: NodeJS.ProcessEnv = process.env,
 ): SourceCheckoutDependencyDiagnostic | null {
+  const fs = getNodeFs();
+  const path = getNodePath();
   if (areBundledPluginsDisabled(env)) {
     return null;
   }
@@ -162,6 +209,8 @@ function overrideResolvesUnderPackageBundledRoot(params: {
 }
 
 function resolveBundledDirFromPackageRoot(packageRoot: string): string | undefined {
+  const fs = getNodeFs();
+  const path = getNodePath();
   const sourceExtensionsDir = path.join(packageRoot, "extensions");
   const builtExtensionsDir = path.join(packageRoot, "dist", "extensions");
   const sourceCheckout = isSourceCheckoutRoot(packageRoot);
@@ -193,6 +242,8 @@ function resolveBundledDirFromPackageRoot(packageRoot: string): string | undefin
 }
 
 export function resolveBundledPluginsDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const fs = getNodeFs();
+  const path = getNodePath();
   if (areBundledPluginsDisabled(env)) {
     return resolveDisabledBundledPluginsDir();
   }
@@ -259,6 +310,7 @@ export function resolveBundledPluginsDir(env: NodeJS.ProcessEnv = process.env): 
 
   // npm/dev: walk up from this module to find the bundled plugin tree at the package root.
   try {
+    const { fileURLToPath } = getNodeUrl();
     let cursor = path.dirname(fileURLToPath(import.meta.url));
     for (let i = 0; i < 6; i += 1) {
       const candidate = path.join(cursor, "extensions");

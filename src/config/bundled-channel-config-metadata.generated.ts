@@ -275,6 +275,22 @@ export const GENERATED_BUNDLED_CHANNEL_CONFIG_METADATA = [
           },
           additionalProperties: false,
         },
+        cilTestIngress: {
+          type: "object",
+          properties: {
+            enabled: {
+              type: "boolean",
+            },
+            commands: {
+              type: "array",
+              items: {
+                type: "string",
+                minLength: 1,
+              },
+            },
+          },
+          additionalProperties: false,
+        },
         blockStreaming: {
           type: "boolean",
         },
@@ -591,6 +607,22 @@ export const GENERATED_BUNDLED_CHANNEL_CONFIG_METADATA = [
                     type: "integer",
                     exclusiveMinimum: 0,
                     maximum: 9007199254740991,
+                  },
+                },
+                additionalProperties: false,
+              },
+              cilTestIngress: {
+                type: "object",
+                properties: {
+                  enabled: {
+                    type: "boolean",
+                  },
+                  commands: {
+                    type: "array",
+                    items: {
+                      type: "string",
+                      minLength: 1,
+                    },
                   },
                 },
                 additionalProperties: false,
